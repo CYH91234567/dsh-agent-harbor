@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Agent Harbor 标志">
+  <!-- 泊位 H：两竖画为泊位，端点即 Agent 节点，左上紫色点为指挥位，横画为派工边 -->
+  <g fill="none" stroke="#2c4a9e" stroke-linecap="round">
+    <path d="M25.4 25.4V70.4" stroke-width="8.1"/>
+    <path d="M70.4 25.4V70.4" stroke-width="8.1"/>
+    <path d="M25.4 47.9H70.4" stroke-width="6.3"/>
+  </g>
+  <circle cx="70.4" cy="25.4" r="6.8" fill="#2c4a9e"/>
+  <circle cx="25.4" cy="70.4" r="6.8" fill="#2c4a9e"/>
+  <circle cx="70.4" cy="70.4" r="6.8" fill="#2c4a9e"/>
+  <circle cx="25.4" cy="25.4" r="6.8" fill="#7a5fc7"/>
+</svg>

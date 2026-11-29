@@ -1,0 +1,4 @@
+# dsh bundle patch: 把本插件插入 profile 的层栈（与 dshmarket 同款形态）。
+- insert:
+    - id: agent-harbor
+      name: 'dsh-agent-harbor'
