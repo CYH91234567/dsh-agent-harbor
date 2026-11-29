@@ -33,7 +33,6 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 			notRunning: "Harbor 侧车未运行",
 			retry: "重试",
 			openExternal: "在新标签页打开控制台",
-			openFailed: "iframe 被浏览器拦截（常见于 HTTPS 部署下嵌入 HTTP 页面）；可用「在新标签页打开控制台」直达。",
 			mode: "模式",
 			runtime: "DSH Runtime（模型调用全部经 DSH）",
 			fleet: "Fleet（编排其他 agent）",
@@ -49,7 +48,6 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 			notRunning: "Harbor sidecar is not running",
 			retry: "Retry",
 			openExternal: "Open console in a new tab",
-			openFailed: "The iframe was blocked by the browser (typical when an HTTPS page embeds HTTP); use \"Open console in a new tab\" instead.",
 			mode: "Mode",
 			runtime: "DSH Runtime (all model calls via DSH)",
 			fleet: "Fleet (orchestrate other agents)",
@@ -98,9 +96,6 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 		var loadPair = useState(0);
 		var attempt = loadPair[0];
 		var setAttempt = loadPair[1];
-		var framePair = useState(null);
-		var frameState = framePair[0];
-		var setFrameState = framePair[1];
 		useEffect(function () {
 			var alive = true;
 			var timer = null;
@@ -129,20 +124,16 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 				createElement("div", { className: "ah-status-card" }, createElement("div", { className: "ah-status-row" }, t("loading"))));
 		}
 		var sidecar = status.sidecar || {};
-		if (sidecar.state === "running" && sidecar.url && frameState === null) {
+		// 侧车运行中：整面板交给内嵌控制台（同窗内嵌，不开新页面）。
+		// key 取侧车地址——侧车换端口重启时重挂 iframe。
+		if (sidecar.state === "running" && sidecar.url) {
 			return createElement("div", { className: "ah-panel ah-panel-embed " + lang },
 				createElement("iframe", {
+					key: sidecar.url,
 					src: sidecar.url,
 					title: t("title"),
-					className: "ah-frame",
-					onLoad: function () { setFrameState("loaded"); },
-					onError: function () { setFrameState("blocked"); }
+					className: "ah-frame"
 				}));
-		}
-		if (sidecar.state === "running" && sidecar.url && frameState === "blocked") {
-			return createElement("div", { className: "ah-panel " + lang },
-				createElement(StatusCard, { status: status, t: t, lang: lang, onRetry: function () { setAttempt(attempt + 1); } }),
-				createElement("div", { className: "ah-status-warn" }, t("openFailed")));
 		}
 		return createElement("div", { className: "ah-panel " + lang },
 			createElement("div", { className: "ah-status-head" }, t("title")),
@@ -151,14 +142,13 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 
 	var PANEL_STYLE = [
 		".ah-panel{padding:16px;height:100%;box-sizing:border-box;overflow:auto;font-size:14px}",
-		".ah-panel-embed{padding:0;overflow:hidden}",
-		".ah-frame{width:100%;height:100%;border:0;display:block;background:#fff}",
+		".ah-panel-embed{padding:0;overflow:hidden;display:flex;flex-direction:column}",
+		".ah-frame{flex:1;min-height:0;width:100%;border:0;display:block;background:#fff}",
 		".ah-status-head{font-weight:600;font-size:16px;margin-bottom:12px}",
 		".ah-status-card{border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:14px;max-width:560px}",
 		".ah-status-row{margin:4px 0;line-height:1.5}",
 		".ah-status-label{color:rgba(128,128,128,.9)}",
 		".ah-status-detail{word-break:break-all}",
-		".ah-status-warn{color:#b45309;margin-top:10px;max-width:560px;line-height:1.5}",
 		".ah-status-hint{color:rgba(128,128,128,.9);margin-top:8px;font-size:12px;line-height:1.5}",
 		".ah-status-actions{margin-top:12px;display:flex;gap:10px;align-items:center}",
 		".ah-open-link{text-decoration:none}",
@@ -188,32 +178,42 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 					return active === "zh-CN" || active === "zh" ? "zh" : "en";
 				} catch (error) { return "zh"; }
 			};
-			ctx.effect(function () {
-				var offPanel = ctx.slots.register({
-					name: "main",
-					key: PANEL_ID,
-					locale: NS,
-					inject: function () { return { t: t }; }
-				}, function () {
-					return createElement(HarborPanel, { t: t, lang: lang() });
-				});
-				var offRow = ctx.slots.register({
-					name: "sidebar.panellist",
-					id: PANEL_ID,
-					order: 2,
-					label: function () { return t("nav"); },
-					locale: NS
-				}, function (owner) {
-					return createElement("span", {
-						className: "ah-sidebar-mark",
-						style: { fontSize: (owner && owner.size) || 16, lineHeight: "1" }
-					}, "⚓");
-				});
-				return function () {
-					if (typeof offPanel === "function") offPanel();
-					if (typeof offRow === "function") offRow();
-				};
-			}, "dsh-agent-harbor: panel and sidebar row");
+			// 面板与侧栏行的注册时序："main" 由宿主 AppFrame 工厂声明，
+			// "sidebar.panellist" 由 ui-sidebar 的 'sidebar.panel.icon' 工厂声明，
+			// 都晚于本模块装载。宿主声明槽位时会通知 slots.inject 订阅者
+			// （dshmarket 同款做法），因此订阅 sidebar.panellist 的首次声明，
+			// 在回调内一次性注册两处——声明方已就位，注册不会抛 "not declared"。
+			var panelsWired = false;
+			ctx.slots.inject("sidebar.panellist", function () {
+				if (panelsWired) return;
+				panelsWired = true;
+				ctx.effect(function () {
+					var offPanel = ctx.slots.register({
+						name: "main",
+						key: PANEL_ID,
+						locale: NS,
+						inject: function () { return { t: t }; }
+					}, function () {
+						return createElement(HarborPanel, { t: t, lang: lang() });
+					});
+					var offRow = ctx.slots.register({
+						name: "sidebar.panellist",
+						id: PANEL_ID,
+						order: 2,
+						label: function () { return t("nav"); },
+						locale: NS
+					}, function (owner) {
+						return createElement("span", {
+							className: "ah-sidebar-mark",
+							style: { fontSize: (owner && owner.size) || 16, lineHeight: "1" }
+						}, "⚓");
+					});
+					return function () {
+						if (typeof offPanel === "function") offPanel();
+						if (typeof offRow === "function") offRow();
+					};
+				}, "dsh-agent-harbor: panel and sidebar row");
+			});
 		} catch (error) {
 			console.error("[dsh-agent-harbor] 客户端挂载失败（其余应用不受影响）：", error);
 		}
