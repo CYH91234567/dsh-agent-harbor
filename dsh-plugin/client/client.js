@@ -148,8 +148,26 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 		// 同宽，文字才能对齐），不加任何颜色或底纹，外观交给宿主原生样式。
 		".ah-brand,.ah-spacer{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none}",
 		".ah-brand svg{width:100%;height:100%;display:block}",
-		"button:has(.ah-brand){color:#7a5fc7!important}"
+		"button:has(.ah-brand){color:#7a5fc7!important}",
+		// 折叠：品牌行内的箭头按钮切换 body class，隐藏/显示 8 个分区行。
+		".ah-fold{border:0;background:none;cursor:pointer;color:#7a5fc7;font-size:11px;padding:0 2px;line-height:1;transform:rotate(90deg);transition:transform .15s}",
+		"body.ah-sections-collapsed .ah-fold{transform:rotate(0deg)}",
+		"body.ah-sections-collapsed button:has([data-ah-section]){display:none!important}",
+		".ah-brand-head{display:inline-flex;align-items:center;gap:2px}"
 	].join("");
+
+	var FOLD_KEY = "dsh-agent-harbor-folded";
+
+	function folded() {
+		try { return localStorage.getItem(FOLD_KEY) === "1"; }
+		catch (error) { return false; }
+	}
+
+	function setFolded(value) {
+		document.body.classList.toggle("ah-sections-collapsed", value);
+		try { localStorage.setItem(FOLD_KEY, value ? "1" : "0"); }
+		catch (error) { /* 无存储权限时仅本次生效 */ }
+	}
 
 	function ensureStyle() {
 		if (typeof document === "undefined") return;
@@ -163,6 +181,7 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 	function apply(ctx) {
 		try {
 			ensureStyle();
+			setFolded(folded());
 			ctx.effect(function () {
 				return ctx.locale.register(NS, dicts);
 			}, "dsh-agent-harbor: dictionaries");
@@ -186,32 +205,43 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 							return { id: PANEL_PREFIX + section.id, hash: section.hash,
 								label: section.label, order: 2 + index };
 						}));
-					rows.forEach(function (item) {
-						disposers.push(ctx.slots.register({
-							name: "main", key: item.id, locale: NS,
-							inject: function () { return { t: t }; }
-						}, function (hash) {
-							return function () {
-								return createElement(HarborPanel, { t: t, lang: lang(), section: hash });
-							};
-						}(item.hash)));
-						disposers.push(ctx.slots.register({
-							name: "sidebar.panellist", id: item.id, order: item.order,
-							label: item.label ? function (key) {
-								return function () { return t(key); };
-							}(item.label) : "Agent Harbor",
-							locale: NS
-						}, function (isBrand) {
-							return function (owner) {
-								if (isBrand) {
-									return createElement("span", { className: "ah-brand",
-										style: { width: (owner && owner.size) || 16, height: (owner && owner.size) || 16 },
-										dangerouslySetInnerHTML: { __html: BRAND_SVG } });
-								}
-								return createElement("span", { className: "ah-spacer", "aria-hidden": "true" });
-							};
-						}(item.label === null)));
-					});
+						rows.forEach(function (item) {
+							disposers.push(ctx.slots.register({
+								name: "main", key: item.id, locale: NS,
+								inject: function () { return { t: t }; }
+							}, function (hash) {
+								return function () {
+									return createElement(HarborPanel, { t: t, lang: lang(), section: hash });
+								};
+							}(item.hash)));
+							disposers.push(ctx.slots.register({
+								name: "sidebar.panellist", id: item.id, order: item.order,
+								label: item.label ? function (key) {
+									return function () { return t(key); };
+								}(item.label) : "Agent Harbor",
+								locale: NS
+							}, function (isBrand) {
+								return function (owner) {
+									if (isBrand) {
+										return createElement("span", { className: "ah-brand-head" },
+											createElement("span", { className: "ah-brand",
+												style: { width: (owner && owner.size) || 16, height: (owner && owner.size) || 16 },
+												dangerouslySetInnerHTML: { __html: BRAND_SVG } }),
+											createElement("button", {
+												type: "button", className: "ah-fold", title: "展开/收起 Harbor 分区",
+												"aria-label": "展开或收起 Harbor 分区",
+												onClick: function (event) {
+													event.stopPropagation();
+													setFolded(!folded());
+												}
+											}, "›"));
+									}
+									// data-ah-section 给折叠 CSS 用；图标槽保持透明 16px 对齐。
+									return createElement("span", { className: "ah-spacer",
+										"data-ah-section": "true", "aria-hidden": "true" });
+								};
+							}(item.label === null)));
+						});
 					return function () {
 						disposers.forEach(function (dispose) {
 							if (typeof dispose === "function") dispose();
