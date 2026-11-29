@@ -149,11 +149,13 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 		".ah-brand,.ah-spacer{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none}",
 		".ah-brand svg{width:100%;height:100%;display:block}",
 		"button:has(.ah-brand){color:#7a5fc7!important}",
-		// 折叠：品牌行内的箭头按钮切换 body class，隐藏/显示 8 个分区行。
-		".ah-fold{border:0;background:none;cursor:pointer;color:#7a5fc7;font-size:11px;padding:0 2px;line-height:1;transform:rotate(90deg);transition:transform .15s}",
+		// 折叠：箭头视觉上落在文字之后（宿主把我们的 glyph 放在文字前，
+		// 故绝对定位到按钮右端），点击切换 body class 显隐 8 个分区行。
+		"button:has(.ah-brand){color:#7a5fc7!important}",
+		".ah-fold{border:0;background:none;cursor:pointer;color:#7a5fc7;font-size:12px;line-height:1;padding:0 2px;margin-left:auto;transform:rotate(90deg);transition:transform .15s;flex:none}",
 		"body.ah-sections-collapsed .ah-fold{transform:rotate(0deg)}",
 		"body.ah-sections-collapsed button:has([data-ah-section]){display:none!important}",
-		".ah-brand-head{display:inline-flex;align-items:center;gap:2px}"
+		".ah-brand-head{display:inline-flex;align-items:center}"
 	].join("");
 
 	var FOLD_KEY = "dsh-agent-harbor-folded";
@@ -167,6 +169,36 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 		document.body.classList.toggle("ah-sections-collapsed", value);
 		try { localStorage.setItem(FOLD_KEY, value ? "1" : "0"); }
 		catch (error) { /* 无存储权限时仅本次生效 */ }
+	}
+
+	// 折叠箭头挂在宿主品牌行的文字之后（宿主自渲染文字，我们只能事后插入）。
+	// 用事件委托，箭头可随宿主重渲染反复插入而不丢事件。
+	function installFoldControl() {
+		var row = document.querySelector('button[aria-label="Agent Harbor"]');
+		if (!row || row.querySelector(".ah-fold")) return false;
+		var title = row.querySelector('[class*="panelTitle"]');
+		if (!title) return false;   // 文字还没渲染，等下一次观察
+		var button = document.createElement("button");
+		button.type = "button";
+		button.className = "ah-fold";
+		button.textContent = "›";
+		button.title = "展开/收起 Harbor 分区";
+		button.setAttribute("aria-label", "展开或收起 Harbor 分区");
+		button.addEventListener("click", function (event) {
+			event.stopPropagation();
+			setFolded(!folded());
+		});
+		title.insertAdjacentElement("afterend", button);
+		return true;
+	}
+
+	// 宿主异步渲染品牌行文字，用 MutationObserver 等待其出现后插入箭头。
+	function watchFoldControl() {
+		if (installFoldControl()) return;
+		var observer = new MutationObserver(function () {
+			if (installFoldControl()) observer.disconnect();
+		});
+		observer.observe(document.body, { childList: true, subtree: true });
 	}
 
 	function ensureStyle() {
@@ -205,6 +237,8 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 							return { id: PANEL_PREFIX + section.id, hash: section.hash,
 								label: section.label, order: 2 + index };
 						}));
+						// 品牌行由宿主渲染文字，插入折叠箭头需等 DOM 就位。
+						watchFoldControl();
 						rows.forEach(function (item) {
 							disposers.push(ctx.slots.register({
 								name: "main", key: item.id, locale: NS,
@@ -222,20 +256,13 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 								locale: NS
 							}, function (isBrand) {
 								return function (owner) {
-									if (isBrand) {
-										return createElement("span", { className: "ah-brand-head" },
-											createElement("span", { className: "ah-brand",
-												style: { width: (owner && owner.size) || 16, height: (owner && owner.size) || 16 },
-												dangerouslySetInnerHTML: { __html: BRAND_SVG } }),
-											createElement("button", {
-												type: "button", className: "ah-fold", title: "展开/收起 Harbor 分区",
-												"aria-label": "展开或收起 Harbor 分区",
-												onClick: function (event) {
-													event.stopPropagation();
-													setFolded(!folded());
-												}
-											}, "›"));
-									}
+								if (isBrand) {
+									// glyph 槽只放 16px 品牌 H ——与官方行的图标完全同槽，
+									// 文字自然对齐；折叠箭头绝对定位到按钮右端（文字之后）。
+									return createElement("span", { className: "ah-brand",
+										style: { width: (owner && owner.size) || 16, height: (owner && owner.size) || 16 },
+										dangerouslySetInnerHTML: { __html: BRAND_SVG } });
+								}
 									// data-ah-section 给折叠 CSS 用；图标槽保持透明 16px 对齐。
 									return createElement("span", { className: "ah-spacer",
 										"data-ah-section": "true", "aria-hidden": "true" });
