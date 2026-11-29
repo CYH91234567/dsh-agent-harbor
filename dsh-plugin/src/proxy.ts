@@ -42,8 +42,31 @@ function isRewritable(contentType: string): boolean {
     .test(contentType);
 }
 
-function rewriteBody(body: string): string {
-  return body.replace(REWRITE, (match, quote: string, rest: string) => quote + '/harbor/' + rest);
+function rewriteBody(body: string, contentType: string): string {
+  let rewritten = body.replace(REWRITE, (match, quote: string, rest: string) => quote + '/harbor/' + rest);
+  // 只在 HTML 文档里做面板集成：DSH 侧栏的 8 个分区行已是导航，iframe 内
+  // 隐藏 Harbor 自带的 .sidebar，内容区占满面板。
+  if (/text\/html/i.test(contentType)) {
+    // 直接给 aside 加 hidden —— Harbor CSS 的 [hidden]{display:none!important}
+    // 比 .sidebar{display:flex} 优先，稳定隐藏。
+    rewritten = rewritten.replace('<aside class="sidebar">', '<aside class="sidebar" hidden>');
+    // DSH 自己管理账户：Harbor 独立部署时的「我」头像占位在内嵌面板里无意义，
+    // 通过 hidden 隐藏（保留 DOM，不破坏任何点击事件绑定）。
+    rewritten = rewritten.replace('<span class="avatar">我</span>',
+      '<span class="avatar" hidden title="账户由 DSH 管理">我</span>');
+    // 内嵌面板里也不需要「完全关闭服务」——DSH 退出时由插件回收侧车。
+    rewritten = rewritten.replace(/<button class="desk-shutdown" id="shutdown-service"/g,
+      '<button class="desk-shutdown" id="shutdown-service" hidden');
+  }
+  // shell.css 的 .shell{margin-left:242px} 会让内容区在面板中留出被隐藏侧栏的空白。
+  // 改写 CSS 响应体（比注入 style 更可靠）：归零 margin 和 box-shadow。
+  if (/text\/css/i.test(contentType)) {
+    rewritten = rewritten
+      .replace(/margin-left:\s*(?:242|205|64)px/gi, 'margin-left:0');
+    // 头像/关机键已加 hidden 属性，补 !important 规则兜底任意 display 覆盖。
+    rewritten += '\n.avatar[hidden],.desk-shutdown[hidden]{display:none!important}';
+  }
+  return rewritten;
 }
 
 /** 移除 CSP 的 frame-ancestors 段：同源嵌帧不需要它。 */
@@ -118,7 +141,7 @@ export function registerProxyRoute(ctx: any, webServer: any, deps: ProxyDeps): b
         const chunks: Buffer[] = [];
         upstream.on('data', (piece: Buffer) => chunks.push(piece));
         upstream.on('end', () => {
-          const body = rewriteBody(Buffer.concat(chunks).toString('utf-8'));
+          const body = rewriteBody(Buffer.concat(chunks).toString('utf-8'), contentType);
           outHeaders['Content-Length'] = Buffer.byteLength(body);
           response.writeHead(upstream.statusCode ?? 502, outHeaders);
           response.end(body);
