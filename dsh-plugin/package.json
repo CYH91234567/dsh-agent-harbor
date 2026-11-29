@@ -1,7 +1,7 @@
 {
   "name": "dsh-agent-harbor",
   "description": "Agent Harbor inside DeepSeek Harness — multi-agent project & task console as a DSH plugin. Two modes: DSH Runtime (all model calls via DSH's configured models) and Fleet (orchestrate other agents via Harbor's adapters). · Agent Harbor 内嵌 DSH：本地多 Agent 项目与任务控制台插件。",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "icon": "assets/harbor-mark.svg",
   "type": "module",
   "main": "lib/index.js",

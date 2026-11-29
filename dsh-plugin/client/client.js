@@ -144,14 +144,10 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 		".ah-status-hint{color:rgba(128,128,128,.9);margin-top:8px;font-size:12px;line-height:1.5}",
 		".ah-status-actions{margin-top:12px}",
 		".ah-retry{cursor:pointer}",
-		".ah-brand{display:inline-flex;align-items:center;justify-content:center}",
+		// 品牌行用 H 标识；分区行只有透明 16px 占位（与官方面板行的图标槽
+		// 同宽，文字才能对齐），不加任何颜色或底纹，外观交给宿主原生样式。
+		".ah-brand,.ah-spacer{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none}",
 		".ah-brand svg{width:100%;height:100%;display:block}",
-		".ah-section-dot{width:0;height:0;overflow:hidden;display:inline-block}",
-		// 分区行（内含 .ah-section-dot）用品牌浅紫底 + 深紫字；品牌行
-		// （含 .ah-brand）与官方侧栏同字体栈、同字重，不额外加粗。
-		// 按内容匹配，中/英 UI 都覆盖；浅紫 #c9bcef 取自品牌标识紫色系。
-		"button:has(.ah-section-dot){background:#c9bcef!important;color:#3d2f6b!important;border-radius:8px!important;padding-left:10px!important;padding-right:10px!important}",
-		"button:has(.ah-section-dot):hover{background:#b7a7e6!important}",
 		"button:has(.ah-brand){color:#7a5fc7!important}"
 	].join("");
 
@@ -208,16 +204,11 @@ window.__ModuleLoader__.load({ id: "dsh-agent-harbor", factory: (require) => {
 						}, function (isBrand) {
 							return function (owner) {
 								if (isBrand) {
-									return createElement("span", {
-										className: "ah-brand",
+									return createElement("span", { className: "ah-brand",
 										style: { width: (owner && owner.size) || 16, height: (owner && owner.size) || 16 },
-										dangerouslySetInnerHTML: { __html: BRAND_SVG }
-									});
+										dangerouslySetInnerHTML: { __html: BRAND_SVG } });
 								}
-								// 分区行纯文字、无图标（图标只在顶部品牌行出现）。
-								return createElement("span", {
-									className: "ah-section-dot", "aria-hidden": "true"
-								});
+								return createElement("span", { className: "ah-spacer", "aria-hidden": "true" });
 							};
 						}(item.label === null)));
 					});
