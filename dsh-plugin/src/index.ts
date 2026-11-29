@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import { Sidecar, defaultDataDir, type SidecarStatus } from './sidecar.js';
 import { Bridge, type BridgeModelEntry, type BridgeServices } from './bridge.js';
 import { registerHarborCommand } from './command.js';
+import { registerProxyRoute } from './proxy.js';
 import { admitGate, sendJson } from './admit.js';
 
 export const name = 'agent-harbor';
@@ -103,21 +104,28 @@ export function apply(ctx: any, config: HarborConfig = {}): () => Promise<void> 
     bootNote = `插件启动失败：${error instanceof Error ? error.message : String(error)}`;
   });
 
-  // 宿主 webServer：状态路由（面板与命令共用的单一状态面）。
+  // 宿主 webServer：/harbor/ 同源代理（面板 iframe 的主通道，两种外壳同源）
+  // + 状态端点。先过宿主准入门（fail-closed）；代理不可用时如实降级直连。
+  let proxyReady = false;
   ctx.inject?.(['webServer', 'loader'], (hostCtx: any) => {
     const webServer = hostCtx.webServer ?? hostCtx;
+    const gate = (request: any): number | undefined => admitGate(ctx, request);
+    proxyReady = registerProxyRoute(ctx, webServer, {
+      gate,
+      sidecarBase: () => sidecarStatus.url,
+    });
     try {
       webServer.register({
         kind: 'exact',
         path: '/agent-harbor/status',
         handler: (request: any, response: any) => {
-          const rejected = admitGate(ctx, request);
+          const rejected = gate(request);
           if (rejected !== undefined) {
             return sendJson(response, rejected,
               { error: rejected === 401 ? '需要先登录 DSH' : '请求被拒绝' });
           }
           void booting.then(() => sendJson(response, 200, {
-            plugin: name, mode,
+            plugin: name, mode, proxy: proxyReady,
             bridge: { port: bridge.port, models: modelEntries },
             sidecar: { ...sidecarStatus, note: bootNote },
           }));
