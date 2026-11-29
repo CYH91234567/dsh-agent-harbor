@@ -19,6 +19,7 @@ dshmarket@1.82.0 源码逐条核读（`~/.dsh/profiles/desktop/node_modules/dshm
 | V8 | 全页面板：`ctx.slots.register({name:"main", key:<panelId>, locale:NS, inject}, 组件工厂)` + 侧栏行 `ctx.slots.register({name:"sidebar.panellist", id:<panelId>, order, label, locale}, 图标工厂)`；可用 `ctx.inject(["layout"], s => s.layout.selectPanel(...))`。其余槽位：`settings.section`、`shell.overlay`、`conversation.chat.commandview` 等 | dshmarket `client/client.js:25428-25458` |
 | V9 | 包元数据：`package.json` → `dsh.bundle.patch` 指向 cordis.patch.yml（内容为 `[{insert:[{id, name}]}]`）；`dsh.client.platform: "web"`；peerDeps `@deepseek-ai/cordis`/`@deepseek-ai/dsh-settings`/`@deepseek-ai/schemastery`；`engines.dsh` 版本门；构建脚本默认不执行（pnpm allowBuilds），发布预构建 tgz | dshmarket `package.json`、`cordis.patch.yml`、pnpm 日志 |
 | V10 | CLI：本机 `dsh` 0.2.2-rc.5；`dsh plugin --profile <名> add <包|tgz>`（首次使用自动初始化 profile）；`dsh --profile <名> web --no-open --port 0` 可在沙箱 profile 上启动完整 web 栈；`dsh headless "<任务>"` 单任务模式 | CLI `--help` 实测输出 |
+| V11 | **DSH 桌面外壳的窗口 origin 是 `dsh-app://app`**（Electron 自定义 standard/secure scheme，`protocol.registerSchemesAsPrivileged`，主窗口 `mainFrame.url` 以 `dsh-app://app/` 开头）；`dsh web` CLI 的外壳则是 http://127.0.0.1:<port>。嵌帧放行必须同时覆盖两者 | 桌面 App 主进程代码（app.asar lib/main.js）实证；桌面端 iframe 白屏的根因即来源未覆盖 |
 
 ## 2. 运行时协议（插件壳 ↔ Harbor 侧车）
 
@@ -63,7 +64,7 @@ dshmarket@1.82.0 源码逐条核读（`~/.dsh/profiles/desktop/node_modules/dshm
 | --- | --- | --- |
 | R1 | 沙箱 profile 实测通过：`dsh plugin --profile harbor-test add <目录>` 装载插件；`dsh --profile harbor-test --no-open --port 0` 组装完成（0.2.2-rc.5 桌面宿主承载），`/agent-harbor/status` 经宿主准入门可达（Cookie 会话），侧车 spawn 运行中（pid 可见），桥接监听存活。**注意三点**：① 沙箱 profile 的 bundles 必须含 `@deepseek-ai/dsh-web-app`（模板默认只有 dsh-base，缺它则 web 服务器不监听）；② 插件包必须声明 `exports["./client"]`，否则 client-modules 组装失败（整栈拒启）；③ `dsh --profile <名>` 后不能再传 `web` 位置参数（`dsh web` 是「启动名为 web 的 profile」的简写） | 本机沙箱 profile（`~/.dsh/profiles/harbor-test`，link 装载）实测输出 |
 | R2 | 模型桥接双路径实测：**成功路径**（模拟宿主 harness：真实 harbor 侧车 + 假 llm）——`/api/conversations/ask` 经 dsh_llm 通道→桥接→llm.stream→SSE 回流，回答「你好，世界」入账本（request_id + 输入/输出 Artifact 齐备，source kind=plugin:dsh-agent-harbor）；**错误路径**（真机沙箱 + 真实 DSH llm 服务，沙箱未配模型）——调用到达真实 llm 服务并回流，Harbor 如实记 model_error 并回退确定性检索，不冒称成功。8 项 harness 断言全绿 | `verify/mock_llm_host.mjs` 与真机实测（运行记录见本轮验证日志） |
-| R3 | 客户端模块组装通过（修复 `exports["./client"]` 后 startup 不再报 client-modules 失败）；面板渲染需浏览器人工确认（headless 环境无法断言视觉面），已列入交付说明 | 沙箱启动日志（含 client-modules 组装通过） |
+| R3 | 客户端模块组装通过（修复 `exports["./client"]` 后 startup 不再报 client-modules 失败）；**内嵌帧真机渲染已验证**：修复两处后（iframe 恒渲染 + 槽位声明时序订阅 + CSP 来源覆盖 `dsh-app://app` 与回环通配）在沙箱 profile 无头浏览器中确认侧栏「⚓ Agent Harbor」入口出现、面板内完整渲染 Harbor 控制台；槽位声明链（"main" 由 AppFrame 工厂、"sidebar.panellist" 由 ui-sidebar 的 'sidebar.panel.icon' 工厂声明，均晚于插件模块装载）以 `slots.inject` 声明订阅解决 | 沙箱无头浏览器截图 + client 装载诊断链 |
 | R4 | `/harbor` 斜杠命令注册与 status 子命令在模拟宿主 harness 验证通过；真机聊天 UI 内的手工体验待用户确认 | harness 断言 `slash-command` |
 | R5 | 桌面 profile 安装（tgz）由用户经 Plugins 页执行——本计划不自动改桌面 profile | 交付说明（README 安装节） |
 

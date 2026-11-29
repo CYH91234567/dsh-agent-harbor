@@ -91,9 +91,11 @@ export function apply(ctx: any, config: HarborConfig = {}): () => Promise<void> 
       bridgeUrl,
       bridgeToken,
       bridgeModelsJson: JSON.stringify(modelEntries),
-      // 嵌帧放行：回环端口通配（DSH web 实际端口运行时才定；harbor 校验只
-      // 允许回环主机通配，非回环部署仍需显式端口）。
-      frameAncestors: 'http://127.0.0.1:* http://localhost:*',
+      // 嵌帧放行：回环端口通配（`dsh web` 的 http 外壳，实际端口运行时才定）
+      // + DSH 桌面外壳来源（Electron 经 dsh-app://app 自定义协议加载 UI，
+      // standard/secure scheme，窗口 origin 即 dsh-app://app）。harbor 校验只
+      // 允许回环 http 主机通配与非 http 自定义 scheme，非回环部署仍需显式端口。
+      frameAncestors: 'http://127.0.0.1:* http://localhost:* dsh-app://app',
       onState: (status) => { sidecarStatus = status; },
     });
     if (config.autoStart !== false) await sidecar.start();

@@ -59,7 +59,8 @@ dsh 通道时，从 agent_harbor 仓库 `dsh-plugin` 分支安装：
 
 - 桥接监听只绑 `127.0.0.1`，令牌随机生成、只在进程参数与环境变量中传递，不落盘；
 - 侧车只绑回环；控制台嵌帧经 harbor 的 `--frame-ancestors` 显式放行
-  `http://127.0.0.1:*` / `http://localhost:*`（回环限定，非回环来源不放行）；
+  `http://127.0.0.1:*` / `http://localhost:*`（`dsh web` 外壳）与
+  `dsh-app://app`（DSH 桌面外壳 origin，实证自桌面主进程）；其余来源不放行；
 - `/agent-harbor/status` 路由先过宿主准入门（登录检查），门异常一律拒绝；
 - 本插件会：spawn harbor 子进程、监听回环端口、写 `~/.dsh/agent-harbor/`——
   不读取其他应用的凭据、不递归扫描磁盘、不进行任何遥测；
